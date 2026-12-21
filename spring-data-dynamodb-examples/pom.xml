@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.awspring.cloud</groupId>
         <artifactId>spring-data-dynamodb-parent</artifactId>
-        <version>1.0.0</version>
+        <version>1.1.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>spring-data-dynamodb-examples</artifactId>
@@ -22,20 +22,21 @@
     <dependencies>
         <dependency>
             <groupId>io.awspring.cloud</groupId>
-            <artifactId>spring-data-dynamodb</artifactId>
+            <artifactId>spring-data-dynamodb-spring-boot-starter</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter</artifactId>
-            <version>4.1.2</version>
+            <artifactId>spring-boot-starter-logging</artifactId>
+            <version>${spring-boot.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>ch.qos.logback</groupId>
-            <artifactId>logback-classic</artifactId>
-            <version>1.5.38</version>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <version>${spring-boot.version}</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 

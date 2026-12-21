@@ -10,7 +10,24 @@ Every example in this guide builds one running domain: an *esports tournament ar
 
 === 1.1. Dependencies
 
-Add the module dependency:
+For Spring Boot applications, add the starter:
+
+[source,xml]
+----
+<dependency>
+    <groupId>io.awspring.cloud</groupId>
+    <artifactId>spring-data-dynamodb-spring-boot-starter</artifactId>
+    <version>${spring-data-dynamodb.version}</version>
+</dependency>
+----
+
+The starter contains the Spring Boot auto-configuration and brings in `spring-data-dynamodb`,
+`spring-boot-autoconfigure`, and `spring-boot-persistence` (for `@EntityScan`). There is no
+separate auto-configuration artifact. The starter does not add `spring-boot-starter` (logging,
+YAML support, `jakarta.annotation`), which a Spring Boot application already has.
+
+Without Spring Boot, or to configure the infrastructure manually, depend on
+`spring-data-dynamodb` directly:
 
 [source,xml]
 ----
@@ -39,45 +56,73 @@ The module builds on the AWS SDK v2 `DynamoDbClient`. If you are not already man
 
 === 1.2. Configuration
 
-`AbstractDynamoDbConfiguration` configures this module’s mapping, template, and repository infrastructure around a `DynamoDbClient` bean supplied by the application.
+==== Spring Boot auto-configuration
 
-==== Spring Cloud AWS — recommended
+With the starter on the classpath, a `DynamoDbClient` bean is the only required
+infrastructure. The auto-configuration registers the mapping context, converter, custom
+conversions, exception translator, template, and repositories:
 
-In a Spring Boot application, use Spring Cloud AWS to auto-configure the client. Add its DynamoDB starter alongside `spring-data-dynamodb` (with the Spring Cloud AWS BOM imported by the application):
-
-[source,xml]
+[source,java]
 ----
-<dependency>
-    <groupId>io.awspring.cloud</groupId>
-    <artifactId>spring-cloud-aws-starter-dynamodb</artifactId>
-</dependency>
+@SpringBootApplication
+public class ArenaApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ArenaApplication.class, args);
+    }
+
+    @Bean
+    DynamoDbClient dynamoDbClient() {
+        return DynamoDbClient.builder()
+                .region(Region.EU_CENTRAL_1)
+                .build();
+    }
+}
 ----
 
-Spring Cloud AWS registers the `DynamoDbClient`; the repository configuration only needs to enable this module’s repositories:
+Entities and repositories are discovered from the auto-configuration package (the package
+of the application class). To scan other packages for entities, use Spring Boot's
+`@EntityScan` (`org.springframework.boot.persistence.autoconfigure.EntityScan`).
+
+Named queries are loaded from `META-INF/dynamodb-named-queries.properties` (section 5.4).
+
+The auto-configuration is equivalent to declaring `@EnableDynamoDbRepositories` and an
+`AbstractDynamoDbConfiguration` subclass. It backs off when the application provides its own
+`AbstractDynamoDbConfiguration` subclass or `@EnableDynamoDbRepositories`, and each bean
+(`DynamoDbTemplate`, `DynamoDbMappingContext`, `DynamoDbConverter`, `DynamoDbConversions`,
+`PropertyValueConversions`, `DynamoDbExceptionTranslator`) can be replaced by defining a bean of
+the same type.
+
+The following properties are supported:
+
+[width="100%",cols="45%,55%",options="header",]
+|===
+|Property |Purpose
+|`spring.data.dynamodb.repositories.enabled` |Whether to enable the auto-configuration. Defaults to `true`.
+|===
+
+==== Standalone AWS SDK client
+
+Declare the client as a regular bean:
 
 [source,java]
 ----
 @Configuration
-@EnableDynamoDbRepositories(basePackageClasses = ArenaItemRepository.class)
-public class ArenaConfiguration extends AbstractDynamoDbConfiguration {
+public class ArenaConfiguration {
+
+    @Bean
+    public DynamoDbClient dynamoDbClient() {
+        return DynamoDbClient.builder()
+                .region(Region.EU_CENTRAL_1)
+                .build();
+    }
 }
 ----
 
-Configure the client through Spring Cloud AWS properties:
+==== Manual configuration
 
-[source,properties]
-----
-spring.cloud.aws.region.static=eu-central-1
-
-# Optional service endpoint override, for example a local Floci emulator
-spring.cloud.aws.dynamodb.endpoint=http://localhost:4566
-----
-
-Credentials use the standard AWS provider chain unless Spring Cloud AWS credential properties are configured. `AbstractDynamoDbConfiguration` deliberately does not predeclare a client bean, so the auto-configured Spring Cloud AWS client is injected into this module’s `DynamoDbTemplate`.
-
-==== Standalone AWS SDK client
-
-Without Spring Cloud AWS, declare the client in the application configuration:
+Outside Spring Boot, or to take full control of the infrastructure, extend
+`AbstractDynamoDbConfiguration` and enable repositories:
 
 [source,java]
 ----
@@ -95,7 +140,7 @@ public class ArenaConfiguration extends AbstractDynamoDbConfiguration {
 }
 ----
 
-In both configurations, the base class contributes these overridable `@Bean` methods:
+In this configuration, the base class contributes these overridable `@Bean` methods:
 
 [width="100%",cols="34%,66%",options="header",]
 |===
@@ -891,7 +936,7 @@ Values bind positionally. Supported return types are `List++<++T++>++`, `Optiona
 
 === 5.4. Named queries
 
-Set `namedQueriesLocation` on `@EnableDynamoDbRepositories` to a classpath properties resource. Each property key is the domain class’s simple name plus the repository method name:
+Named queries are read from `META-INF/dynamodb-named-queries.properties` by default. To use another classpath properties resource, set `namedQueriesLocation` on `@EnableDynamoDbRepositories`. Each property key is the domain class’s simple name plus the repository method name:
 
 [source,properties]
 ----
