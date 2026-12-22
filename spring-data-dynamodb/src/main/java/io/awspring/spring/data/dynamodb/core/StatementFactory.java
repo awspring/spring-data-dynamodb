@@ -17,6 +17,9 @@ package io.awspring.spring.data.dynamodb.core;
 
 import io.awspring.spring.data.dynamodb.core.converter.DynamoDbConverter;
 import io.awspring.spring.data.dynamodb.core.mapping.DynamoDbPersistentEntity;
+import io.awspring.spring.data.dynamodb.core.mapping.IndexProjection;
+import io.awspring.spring.data.dynamodb.core.mapping.IndexType;
+import io.awspring.spring.data.dynamodb.core.mapping.SecondaryIndexResolver;
 import io.awspring.spring.data.dynamodb.request.DynamoDbConditionRequest;
 import io.awspring.spring.data.dynamodb.request.DynamoDbPageRequest;
 import io.awspring.spring.data.dynamodb.request.DynamoDbQueryRequest;
@@ -47,9 +50,35 @@ public class StatementFactory {
 		this.dynamoDbConverter = dynamoDbConverter;
 	}
 
-	private static void rejectStronglyConsistentIndexRead(@Nullable String indexName,
-			@Nullable Boolean consistentRead) {
-		if (StringUtils.hasText(indexName) && Boolean.TRUE.equals(consistentRead)) {
+	/**
+	 * A GSI rejects {@code Select.ALL_ATTRIBUTES} unless it projects every attribute, and an LSI would fetch the
+	 * missing attributes from the base table. Projection and consistency decisions use the mapped
+	 * {@code @SecondaryIndex} view for the same physical table and index. Other readers of the index (an
+	 * {@code @ItemCollectionView}, or a base entity query with an index name) carry no index metadata themselves.
+	 */
+	private Select selectFor(DynamoDbPersistentEntity<?> entity, String tableName, @Nullable String indexName) {
+		if (!StringUtils.hasText(indexName)) {
+			return Select.ALL_ATTRIBUTES;
+		}
+		return SecondaryIndexResolver.find(dynamoDbConverter.getMappingContext(), entity, tableName, indexName)
+				.map(DynamoDbPersistentEntity::getIndexProjection).map(StatementFactory::selectFor)
+				.orElse(Select.ALL_ATTRIBUTES);
+	}
+
+	private static Select selectFor(@Nullable IndexProjection projection) {
+		return projection == null || projection == IndexProjection.ALL ? Select.ALL_ATTRIBUTES
+				: Select.ALL_PROJECTED_ATTRIBUTES;
+	}
+
+	private void rejectStronglyConsistentIndexRead(DynamoDbPersistentEntity<?> entity, String tableName,
+			@Nullable String indexName, @Nullable Boolean consistentRead) {
+		if (!StringUtils.hasText(indexName) || !Boolean.TRUE.equals(consistentRead)) {
+			return;
+		}
+		boolean global = SecondaryIndexResolver
+				.find(dynamoDbConverter.getMappingContext(), entity, tableName, indexName)
+				.map(DynamoDbPersistentEntity::getIndexType).filter(IndexType.GLOBAL::equals).isPresent();
+		if (global) {
 			throw new InvalidDataAccessApiUsageException("DynamoDB global secondary indexes support only eventually "
 					+ "consistent reads; consistentRead=true cannot be used with index '" + indexName + "'.");
 		}
@@ -285,9 +314,10 @@ public class StatementFactory {
 		if (StringUtils.hasText(qr.getIndexName())) {
 			indexName = qr.getIndexName();
 		}
-		rejectStronglyConsistentIndexRead(indexName, qr.getConsistentRead());
+		rejectStronglyConsistentIndexRead(entity, tableName, indexName, qr.getConsistentRead());
 
-		QueryRequest.Builder queryRequestBuilder = QueryRequest.builder().select(Select.ALL_ATTRIBUTES);
+		QueryRequest.Builder queryRequestBuilder = QueryRequest.builder()
+				.select(selectFor(entity, tableName, indexName));
 		if (dynamoDBPageRequest != null) {
 			if (dynamoDBPageRequest.getLastEvaluatedKey() != null
 					&& !dynamoDBPageRequest.getLastEvaluatedKey().isEmpty()) {
@@ -358,7 +388,7 @@ public class StatementFactory {
 
 	public ScanRequest scan(String tableName, DynamoDbScanRequest request, DynamoDbPersistentEntity<?> entity) {
 		var builder = ScanRequest.builder();
-		rejectStronglyConsistentIndexRead(request.getIndexName(), request.isConsistentRead());
+		rejectStronglyConsistentIndexRead(entity, tableName, request.getIndexName(), request.isConsistentRead());
 		builder.consistentRead(request.isConsistentRead());
 		builder.tableName(tableName);
 		if (request.getIndexName() != null) {

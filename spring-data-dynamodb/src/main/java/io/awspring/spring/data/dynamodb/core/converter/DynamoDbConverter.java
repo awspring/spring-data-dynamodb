@@ -36,6 +36,15 @@ public interface DynamoDbConverter extends
 
 	CustomConversions getCustomConversions();
 
+	/**
+	 * @param property persistent property
+	 * @return whether a property-level value converter handles the property
+	 * @since 1.1.0
+	 */
+	default boolean hasPropertyValueConverter(DynamoDbPersistentProperty property) {
+		return false;
+	}
+
 	@Nullable
 	Object getId(Object object, DynamoDbPersistentEntity<?> entity);
 

@@ -527,7 +527,7 @@ One `findByCollectionKey("PT#winter2026#p1")` returns the player row and all of 
 
 === 3.3. Multi-attribute index keys
 
-Both local (LSI) and global (GSI) secondary indexes are modelled with the *same* `@SecondaryIndex` annotation — the index type is determined by the underlying DynamoDB index, not by a different Java annotation. The difference is in how many key attributes each supports: an LSI is single-attribute (it reuses the base partition key plus one alternate sort key), while a GSI supports up to *four partition attributes and four sort attributes* (a GA feature as of November 2025, see the AWS blog post https://aws.amazon.com/blogs/database/multi-key-support-for-global-secondary-index-in-amazon-dynamodb/[Multi-key support for Global Secondary Index in Amazon DynamoDB]). A multi-attribute GSI uses real domain attributes instead of hand-concatenated synthetic keys. Express them with `order`:
+Both local (LSI) and global (GSI) secondary indexes are modelled with the *same* `@SecondaryIndex` annotation; `type` (`IndexType.GLOBAL` by default, or `IndexType.LOCAL`) says which one the view maps to. The difference is in how many key attributes each supports: an LSI is single-attribute (it reuses the base partition key plus one alternate sort key), while a GSI supports up to *four partition attributes and four sort attributes* (a GA feature as of November 2025, see the AWS blog post https://aws.amazon.com/blogs/database/multi-key-support-for-global-secondary-index-in-amazon-dynamodb/[Multi-key support for Global Secondary Index in Amazon DynamoDB]). A multi-attribute GSI uses real domain attributes instead of hand-concatenated synthetic keys. Express them with `order`:
 
 [source,java]
 ----
@@ -554,11 +554,11 @@ Note the naming difference between the two idiomatic styles, both valid:
 
 === 3.4. Local secondary indexes
 
-An LSI is declared with the same `@SecondaryIndex` annotation as a GSI. It shares the base table’s partition key and adds one alternate sort key. It is single-attribute only (multi-attribute keys are GSI-only) and must exist at table-creation time.
+An LSI is declared with the same `@SecondaryIndex` annotation as a GSI, with `type = IndexType.LOCAL`. It shares the base table’s partition key and adds one alternate sort key. It is single-attribute only (multi-attribute keys are GSI-only) and must exist at table-creation time. A `LOCAL` view that does not declare exactly one `@PartitionKey` and one `@SortKey` is rejected at bootstrap.
 
 [source,java]
 ----
-@SecondaryIndex("by_region")
+@SecondaryIndex(name = "by_region", type = IndexType.LOCAL)
 public class MatchesByRegionView {
 
     @PartitionKey @Column("pk")     private String tournamentKey;   // the base partition key
@@ -566,7 +566,35 @@ public class MatchesByRegionView {
 }
 ----
 
-=== 3.5. Views are read-only
+`DynamoDbAdminTemplate.createTable(...)` creates `LOCAL` views as local secondary indexes and every other view as a global secondary index. Local indexes support `consistentRead = true`; global indexes do not. The module resolves the type from the same-table `@SecondaryIndex` view and rejects strongly consistent GSI reads before calling DynamoDB. If a named index has no mapped view, DynamoDB validates the consistency setting.
+
+=== 3.5. Index projection
+
+`projection` declares which attributes the index copies from the table. It defaults to `IndexProjection.ALL`. `KEYS_ONLY` copies only the table and index keys, and `INCLUDE` adds the attributes listed in `nonKeyAttributes`:
+
+[source,java]
+----
+@SecondaryIndex(name = "GSI2", tableName = "tournament_arena",
+        projection = IndexProjection.INCLUDE, nonKeyAttributes = { "round", "region" })
+public class MatchRoundsView {
+
+    @PartitionKey @Column("gsi2pk") private String collectionKey;
+    @SortKey      @Column("gsi2sk") private String itemKey;
+
+    private String round;
+    private String region;
+}
+----
+
+* `DynamoDbAdminTemplate.createTable(...)` creates the index with this projection.
+* A query on an index whose view declares `KEYS_ONLY` or `INCLUDE` requests `ALL_PROJECTED_ATTRIBUTES` instead of `ALL_ATTRIBUTES`. This applies to every reader of the index: the view itself, an `@ItemCollectionView` with the same `indexName`, and a base-entity query that names the index. A GSI rejects `ALL_ATTRIBUTES` unless it projects everything, and an LSI would fetch the missing attributes from the table at extra cost.
+* Attributes the index does not project are `null` on the result. Map only projected attributes on a narrow view.
+* `nonKeyAttributes` is required with `INCLUDE` and rejected with any other projection. Blank and duplicate entries are rejected at bootstrap.
+* Every view of the same index must declare the same type, key schema and projection, or `createTable` fails.
+
+Declare the projection to match the real index even when you create tables another way. Without it, queries send `ALL_ATTRIBUTES`, which a `KEYS_ONLY` or `INCLUDE` GSI rejects.
+
+=== 3.6. Views are read-only
 
 A DynamoDB index cannot be written, and it has no `GetItem` — only `Query` and `Scan`. The module enforces both:
 
@@ -904,7 +932,7 @@ Parameters bind by name: the `:from` placeholder in the expression resolves to t
 
 A base-table `DynamoDbRepository` rejects `@Query(indexName=...)`; use a derived method for base-table key queries. For an explicit key condition on a typed `SecondaryIndexRepository`, the caller is responsible for naming the same physical index represented by its `@SecondaryIndex` view. Filter-only queries on a typed view do not need `indexName`: they scan the index declared by the view and still require `@AllowScan` or `allowScan = true`.
 
-Other attributes: `consistentRead`, `limit`, and `allowScan` (the `@Query`-side equivalent of `@AllowScan`). Declared filter-only queries and normal named queries without scan opt-in are rejected when the repository is created, matching the fail-fast behavior of derived scan queries.
+Other attributes: `consistentRead`, `limit`, and `allowScan` (the `@Query`-side equivalent of `@AllowScan`). Strong consistency is supported for base tables and `LOCAL` secondary-index views, but rejected for mapped `GLOBAL` indexes. Declared filter-only queries and normal named queries without scan opt-in are rejected when the repository is created, matching the fail-fast behavior of derived scan queries.
 
 For non-PartiQL read queries, a `long`/`Long` return type executes a DynamoDB count and a `boolean`/`Boolean` return type executes an existence check. Other supported return types materialize entities normally.
 
@@ -1024,6 +1052,83 @@ EntityQueryResult<List<MatchesByTournamentRegionView>> result =
 ----
 
 The builder validates the section 4.4 rules at build time and aliases every attribute name through `ExpressionAttributeNames`, so reserved words never need special handling. It also rejects null key values, duplicate partition-key assignments, and filter placeholders that collide with the auto-generated key placeholders. Available conditions: `sortEq`, `sortLt`, `sortLe`, `sortGt`, `sortGe`, `sortBetween`, `sortBeginsWith`, plus `filterExpression`, `scanIndexForward`, `consistentRead`, `exclusiveStartKey` and `limit`.
+
+=== 6.4. `DynamoDbAdminTemplate` — creating and deleting tables
+
+`DynamoDbAdminTemplate` extends `DynamoDbTemplate` with table management derived from the mapping, and implements `DynamoDbAdminOperations`. `AbstractDynamoDbConfiguration` does not register it, and nothing creates or deletes tables on its own: create the template yourself and call it where you need it, for example in tests, local setup, or a startup runner.
+
+[source,java]
+----
+@Bean
+public DynamoDbAdminTemplate dynamoDbAdminTemplate(DynamoDbClient client, DynamoDbConverter converter,
+        DynamoDbExceptionTranslator translator) {
+    DynamoDbAdminTemplate admin = new DynamoDbAdminTemplate(client, converter);
+    admin.setExceptionTranslator(translator);
+    return admin;
+}
+----
+
+[source,java]
+----
+admin.createTable(true, ArenaItem.class);     // ifNotExists = true: no-op when the table exists
+admin.tableExists("tournament_arena");         // true
+admin.getTableMetadata("tournament_arena");    // Optional<TableDescription> from DescribeTable
+admin.deleteTable(true, "tournament_arena");   // ifExists = true: no-op when the table is missing
+----
+
+`createTable` derives the `CreateTable` request from the `@Table` entity:
+
+* The table key is the entity's `@PartitionKey` plus its `@SortKey`, or the `sk` column of a base-table `@SortKeyTemplate`.
+* Every `@SecondaryIndex` view registered in the mapping context for the same table becomes an index with the view's `projection` (section 3.5, `ALL` by default): a global secondary index for `type = IndexType.GLOBAL` (the default) and a local secondary index for `type = IndexType.LOCAL`. Multi-attribute GSI keys follow the `order` of the key annotations.
+* Key attribute types are inferred only when the physical representation is known: numbers map to `N`, `byte[]` to `B`, and the built-in String-like types map to `S`. Boolean, collection, map, and arbitrary object keys are rejected because DynamoDB keys support only `S`, `N`, and `B`. For a domain key type written through a global custom converter, declare the converter's output with `@KeyScalarType(ScalarAttributeType.S)`, `.N`, or `.B`; otherwise schema derivation fails rather than guessing. Property-level `@ValueConverter` converters are not supported on key properties because key-only operations cannot apply them consistently.
+* Billing comes from `@Table(billingMode)`. With no declaration the table is `PAY_PER_REQUEST`; see below for provisioned capacity.
+
+Views are only found when they are in the mapping context. `AbstractDynamoDbConfiguration` scans `@Table`, `@SecondaryIndex` and `@ItemCollectionView` classes in the entity base packages, so this is automatic there. Passing a view instead of a `@Table` entity, giving one key attribute two different types across entities, or mapping an LSI that does not use the table's partition key fails with a `MappingException`.
+
+==== Provisioned capacity
+
+Declare provisioned capacity on the `@Table` entity. Each GSI uses the table's capacity unless its view declares its own; an LSI always shares the table's capacity:
+
+[source,java]
+----
+@Table(tableName = "tournament_arena", billingMode = TableBillingMode.PROVISIONED,
+        readCapacityUnits = 5, writeCapacityUnits = 5)
+public class ArenaItem { ... }
+
+@SecondaryIndex(name = "GSI1", tableName = "tournament_arena", readCapacityUnits = 2, writeCapacityUnits = 2)
+public class PlayerMatchesView { ... }
+----
+
+* `billingMode` defaults to `TableBillingMode.UNSET`, which declares nothing; `DynamoDbPersistentEntity.getBillingMode()` then returns `null`.
+* When several `@Table` entities share one table, any of them may declare the mode. All entities that declare one must declare the same mode and capacity, or `createTable` fails. With no declaration the table is `PAY_PER_REQUEST`.
+* Capacity units are required with `PROVISIONED` and rejected at bootstrap with any other mode, on a `LOCAL` view, or when a view declares only one of read and write.
+* A view that declares capacity on an on-demand table makes `createTable` fail.
+
+Use the customizer for settings the mapping cannot express, such as streams, tags, or vector indexes:
+
+[source,java]
+----
+admin.createTable(true, ArenaItem.class, request -> request
+        .streamSpecification(s -> s.streamEnabled(true).streamViewType(StreamViewType.NEW_AND_OLD_IMAGES)));
+----
+
+The customizer receives the derived `CreateTableRequest.Builder`. Setters replace whole lists, so copy the derived values first when adding to `attributeDefinitions` or `globalSecondaryIndexes`. Changing the table name in the customizer is rejected with `InvalidDataAccessApiUsageException`; pass the name to `createTable(ifNotExists, tableName, entityClass, customizer)` instead.
+
+`CreateTable` and `DeleteTable` run asynchronously in DynamoDB. The admin template waits with the SDK `DynamoDbWaiter` until the table is `ACTIVE` or gone, so the table is ready when the call returns. Tune the polling with `setWaiterOverrideConfiguration(...)`, for example to poll faster against a local emulator:
+
+[source,java]
+----
+admin.setWaiterOverrideConfiguration(WaiterOverrideConfiguration.builder()
+        .maxAttempts(60).backoffStrategy(attempt -> Duration.ofMillis(250)).build());
+----
+
+Without `ifNotExists`/`ifExists`, creating an existing table or deleting a missing one throws the translated `DataAccessException` (section 9).
+
+Current limitations:
+
+* An index that is only referenced by `@ItemCollectionView(indexName = ...)`, with no matching `@SecondaryIndex` view, is not created. Declare a `@SecondaryIndex` view for it or add it in the customizer.
+* Vector indexes are not derived from `@VectorIndex`; add them in the customizer.
+* `createTable(true, ...)` does not compare an existing table's schema with the mapping.
 
 '''''
 
@@ -1168,11 +1273,12 @@ Override `dynamoDbExceptionTranslator()` to supply your own.
 [width="100%",cols="27%,12%,61%",options="header",]
 |===
 |Annotation |Target |Purpose
-|`@Table` |type |Marks a base-table entity. `value`/`tableName` select the physical table.
-|`@SecondaryIndex` |type |Marks a read-only index view. `name`/`value`, `tableName`
+|`@Table` |type |Marks a base-table entity. `value`/`tableName` select the physical table. `billingMode`, `readCapacityUnits`, `writeCapacityUnits` for table creation
+|`@SecondaryIndex` |type |Marks a read-only index view. `name`/`value`, `tableName`, `type` (`GLOBAL` or `LOCAL`), `projection` (`ALL`, `KEYS_ONLY` or `INCLUDE`), `nonKeyAttributes`, `readCapacityUnits`, `writeCapacityUnits`
 |`@PartitionKey` |field/method |Partition-key component. `value`, `order`. Repeatable
 |`@SortKey` |field/method |Sort-key component. `value`, `order`. Repeatable
 |`@Column` |field/method |Physical attribute name. `value`, `isStatic`
+|`@KeyScalarType` |field/method |Physical `S`, `N` or `B` type of a key written through a custom global converter
 |`@Embedded` |field |Flattened embedded object. `startsWith`, `endsWith`, `regex`, `serializeAsNestedMap`
 |`@ItemCollectionView` |type |Read-only view over a partition or index. `tableName`, `partitionKey`, `sortKey`, `indexName`
 |`@ItemCollectionMember` |field/record component |Routes matched rows onto an item-collection member. `startsWith`, `endsWith`, `regex`, `sortKey`

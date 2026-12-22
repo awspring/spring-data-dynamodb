@@ -53,4 +53,47 @@ public @interface SecondaryIndex {
 	 * @return the physical table name, or empty to resolve it from mapped table entities
 	 */
 	String tableName() default "";
+
+	/**
+	 * Declares whether the index is global or local. Table creation through {@code DynamoDbAdminTemplate} uses it to
+	 * create the index as a GSI or an LSI.
+	 * @return the index type
+	 * @since 1.1.0
+	 */
+	IndexType type() default IndexType.GLOBAL;
+
+	/**
+	 * Declares which attributes the index projects. Table creation through {@code DynamoDbAdminTemplate} creates the
+	 * index with this projection, and queries through the view request only projected attributes when it is not
+	 * {@link IndexProjection#ALL}.
+	 * @return the index projection
+	 * @since 1.1.0
+	 */
+	IndexProjection projection() default IndexProjection.ALL;
+
+	/**
+	 * Names the non-key attributes projected into the index. Required with {@link IndexProjection#INCLUDE} and not
+	 * allowed with any other projection.
+	 * @return the physical names of the projected non-key attributes
+	 * @since 1.1.0
+	 */
+	String[] nonKeyAttributes() default {};
+
+	/**
+	 * Provisioned read capacity units of a {@link IndexType#GLOBAL} index on a {@link TableBillingMode#PROVISIONED}
+	 * table. {@code 0} uses the table's capacity. Not allowed on a {@link IndexType#LOCAL} index, which shares the
+	 * table's capacity, or on an on-demand table.
+	 * @return the read capacity units, or {@code 0} for the table's
+	 * @since 1.1.0
+	 */
+	long readCapacityUnits() default 0;
+
+	/**
+	 * Provisioned write capacity units of a {@link IndexType#GLOBAL} index on a {@link TableBillingMode#PROVISIONED}
+	 * table. {@code 0} uses the table's capacity. Not allowed on a {@link IndexType#LOCAL} index, which shares the
+	 * table's capacity, or on an on-demand table.
+	 * @return the write capacity units, or {@code 0} for the table's
+	 * @since 1.1.0
+	 */
+	long writeCapacityUnits() default 0;
 }

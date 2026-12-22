@@ -44,4 +44,27 @@ public @interface Table {
 	@AliasFor("value")
 	String tableName() default "";
 
+	/**
+	 * Declares the table's capacity mode. Table creation through {@code DynamoDbAdminTemplate} uses it. The default,
+	 * {@link TableBillingMode#UNSET}, declares nothing. When several {@code @Table} entities share one physical table,
+	 * those that declare a mode must declare the same mode and capacity; when none does, the table is on-demand.
+	 * @return the billing mode, or {@link TableBillingMode#UNSET}
+	 * @since 1.1.0
+	 */
+	TableBillingMode billingMode() default TableBillingMode.UNSET;
+
+	/**
+	 * @return the provisioned read capacity units; required with {@link TableBillingMode#PROVISIONED} and not allowed
+	 * otherwise
+	 * @since 1.1.0
+	 */
+	long readCapacityUnits() default 0;
+
+	/**
+	 * @return the provisioned write capacity units; required with {@link TableBillingMode#PROVISIONED} and not allowed
+	 * otherwise
+	 * @since 1.1.0
+	 */
+	long writeCapacityUnits() default 0;
+
 }

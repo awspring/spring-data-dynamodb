@@ -15,6 +15,7 @@
  */
 package io.awspring.spring.data.dynamodb.core.converter;
 
+import io.awspring.spring.data.dynamodb.core.mapping.DynamoDbPersistentProperty;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.core.convert.ConversionService;
@@ -84,6 +85,11 @@ public abstract class AbstractDynamoDbConverter implements DynamoDbConverter, In
 
 	public PropertyValueConversions getPropertyValueConversions() {
 		return this.propertyValueConversions;
+	}
+
+	@Override
+	public boolean hasPropertyValueConverter(DynamoDbPersistentProperty property) {
+		return this.propertyValueConversions.hasValueConverter(property);
 	}
 
 	enum NoOpPropertyValueConversions implements PropertyValueConversions {
