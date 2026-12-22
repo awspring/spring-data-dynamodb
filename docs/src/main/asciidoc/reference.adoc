@@ -90,8 +90,12 @@ The auto-configuration is equivalent to declaring `@EnableDynamoDbRepositories` 
 `AbstractDynamoDbConfiguration` subclass. It backs off when the application provides its own
 `AbstractDynamoDbConfiguration` subclass or `@EnableDynamoDbRepositories`, and each bean
 (`DynamoDbTemplate`, `DynamoDbMappingContext`, `DynamoDbConverter`, `DynamoDbConversions`,
-`PropertyValueConversions`, `DynamoDbExceptionTranslator`) can be replaced by defining a bean of
 the same type.
+
+The `dynamoDbTemplate` bean is a `DynamoDbAdminTemplate` (section 6.4), so the same bean can be
+injected as `DynamoDbTemplate`, `DynamoDbOperations`, or `DynamoDbAdminOperations`. Defining your
+own `DynamoDbOperations` bean replaces it, and no `DynamoDbAdminOperations` bean is registered then.
+The auto-configuration never creates or deletes tables itself.
 
 The following properties are supported:
 
@@ -1055,7 +1059,7 @@ The builder validates the section 4.4 rules at build time and aliases every attr
 
 === 6.4. `DynamoDbAdminTemplate` — creating and deleting tables
 
-`DynamoDbAdminTemplate` extends `DynamoDbTemplate` with table management derived from the mapping, and implements `DynamoDbAdminOperations`. `AbstractDynamoDbConfiguration` does not register it, and nothing creates or deletes tables on its own: create the template yourself and call it where you need it, for example in tests, local setup, or a startup runner.
+`DynamoDbAdminTemplate` extends `DynamoDbTemplate` with table management derived from the mapping, and implements `DynamoDbAdminOperations`. With the Spring Boot starter, the auto-configured `dynamoDbTemplate` bean is a `DynamoDbAdminTemplate`, so inject `DynamoDbAdminOperations` directly. `AbstractDynamoDbConfiguration` does not register it, and nothing creates or deletes tables on its own: without the starter, create the template yourself and call it where you need it, for example in tests, local setup, or a startup runner.
 
 [source,java]
 ----

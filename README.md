@@ -79,7 +79,9 @@ The starter brings AWS SDK v2. To manage the SDK version yourself, import the
 The auto-configuration backs off when you provide your own `AbstractDynamoDbConfiguration`
 subclass or `@EnableDynamoDbRepositories`. Each infrastructure bean (`DynamoDbTemplate`,
 `DynamoDbMappingContext`, `DynamoDbConverter`, `DynamoDbConversions`,
-`DynamoDbExceptionTranslator`) can be replaced by defining a bean of the same type. Set
+`DynamoDbExceptionTranslator`) can be replaced by defining a bean of the same type. The
+auto-configured template is a `DynamoDbAdminTemplate`, so you can also inject
+`DynamoDbAdminOperations` to create or delete tables from the mapping. Set
 `spring.data.dynamodb.repositories.enabled=false` to turn it off.
 
 Without Spring Boot, or to configure the infrastructure manually, add the
