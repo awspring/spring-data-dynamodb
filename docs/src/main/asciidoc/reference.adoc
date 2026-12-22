@@ -861,7 +861,7 @@ DynamoDbClient client = DynamoDbClient.builder()
         .build();
 ----
 
-Floci enforces the same `SearchVectors` request rules as the service: a missing `HASH` condition, a non-equality comparator and a `TopK` outside 1–100 each fail with a `ValidationException`. Floci documents these deviations from AWS:
+Floci enforces the same `SearchVectors` request rules as the service: a missing `HASH` condition, a comparator other than `=` on the `HASH` attribute, a range comparator (`<`, `<=`, `>`, `>=`, `BETWEEN`) on a non-Number `INLINE_FILTER` attribute and a `TopK` outside 1–100 each fail with a `ValidationException`. Floci documents these deviations from AWS:
 
 * The search is exact rather than approximate, so results are repeatable; AWS may return a slightly different set or order on a large index.
 * A written vector is searchable immediately, and an index created with its table is `ACTIVE` at once. An index added with `UpdateTable` goes through a short allocation and backfill phase (4 and 10 seconds by default) instead of minutes.

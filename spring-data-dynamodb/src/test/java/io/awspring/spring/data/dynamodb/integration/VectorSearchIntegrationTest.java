@@ -252,12 +252,13 @@ public class VectorSearchIntegrationTest extends FlociTestContainer {
 	}
 
 	@Test
-	@DisplayName("A non-equality comparator is rejected by DynamoDB, not by the library")
-	void nonEqualityComparator_rejectedByService() {
+	@DisplayName("A range comparator on a String INLINE_FILTER attribute is rejected by DynamoDB, not by the library")
+	void rangeComparatorOnStringAttribute_rejectedByService() {
 		UncategorizedDynamoDbException exception = assertThrows(UncategorizedDynamoDbException.class,
 				() -> docs.brandAfter(QUERY_VECTOR, "audio", "a"));
 
-		assertTrue(exception.getMessage().contains("Invalid comparator used in SearchConditionExpression"));
+		assertTrue(exception.getMessage().contains("allows this operator only on Number (N) attributes"),
+				exception.getMessage());
 	}
 
 	@Test
