@@ -34,6 +34,69 @@ public interface DynamoDbPersistentEntity<T> extends PersistentEntity<T, DynamoD
 	@Nullable
 	String getIndexName();
 
+	/**
+	 * @return the index type of a {@code @SecondaryIndex} view, or {@code null} for any other entity
+	 * @since 1.1.0
+	 */
+	@Nullable
+	default IndexType getIndexType() {
+		SecondaryIndex annotation = findAnnotation(SecondaryIndex.class);
+		return annotation != null ? annotation.type() : null;
+	}
+
+	/**
+	 * @return the projection of a {@code @SecondaryIndex} view, or {@code null} for any other entity
+	 * @since 1.1.0
+	 */
+	@Nullable
+	default IndexProjection getIndexProjection() {
+		SecondaryIndex annotation = findAnnotation(SecondaryIndex.class);
+		return annotation != null ? annotation.projection() : null;
+	}
+
+	/**
+	 * @return the non-key attributes an {@link IndexProjection#INCLUDE} view projects, in declaration order; empty for
+	 * any other entity or projection
+	 * @since 1.1.0
+	 */
+	default List<String> getIndexNonKeyAttributes() {
+		SecondaryIndex annotation = findAnnotation(SecondaryIndex.class);
+		return annotation != null ? List.of(annotation.nonKeyAttributes()) : List.of();
+	}
+
+	/**
+	 * @return the billing mode a {@code @Table} entity declares, or {@code null} when it declares none
+	 * ({@link TableBillingMode#UNSET}) or is not a {@code @Table} entity
+	 * @since 1.1.0
+	 */
+	@Nullable
+	default TableBillingMode getBillingMode() {
+		Table annotation = findAnnotation(Table.class);
+		return annotation != null && annotation.billingMode() != TableBillingMode.UNSET ? annotation.billingMode()
+				: null;
+	}
+
+	/**
+	 * Returns the declared provisioned capacity: a {@code @Table} entity's capacity when it is
+	 * {@link TableBillingMode#PROVISIONED}, or a {@code @SecondaryIndex} view's own index capacity when it sets one.
+	 * @return the provisioned capacity, or {@code null} when none is declared
+	 * @since 1.1.0
+	 */
+	@Nullable
+	default ProvisionedCapacity getProvisionedCapacity() {
+		Table table = findAnnotation(Table.class);
+		if (table != null) {
+			return table.billingMode() == TableBillingMode.PROVISIONED
+					? new ProvisionedCapacity(table.readCapacityUnits(), table.writeCapacityUnits())
+					: null;
+		}
+		SecondaryIndex index = findAnnotation(SecondaryIndex.class);
+		if (index != null && (index.readCapacityUnits() != 0 || index.writeCapacityUnits() != 0)) {
+			return new ProvisionedCapacity(index.readCapacityUnits(), index.writeCapacityUnits());
+		}
+		return null;
+	}
+
 	boolean isItemCollectionView();
 
 	@Nullable

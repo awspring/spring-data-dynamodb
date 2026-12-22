@@ -21,7 +21,10 @@ import static org.mockito.Mockito.mock;
 import io.awspring.spring.data.dynamodb.boot.autoconfigure.domain.TestEntity;
 import io.awspring.spring.data.dynamodb.boot.autoconfigure.domain.TestEntityRepository;
 import io.awspring.spring.data.dynamodb.config.AbstractDynamoDbConfiguration;
+import io.awspring.spring.data.dynamodb.core.DynamoDbAdminOperations;
+import io.awspring.spring.data.dynamodb.core.DynamoDbAdminTemplate;
 import io.awspring.spring.data.dynamodb.core.DynamoDbExceptionTranslator;
+import io.awspring.spring.data.dynamodb.core.DynamoDbOperations;
 import io.awspring.spring.data.dynamodb.core.DynamoDbTemplate;
 import io.awspring.spring.data.dynamodb.core.converter.DynamoDbConversions;
 import io.awspring.spring.data.dynamodb.core.converter.DynamoDbConverter;
@@ -67,6 +70,28 @@ class DynamoDbRepositoriesAutoConfigurationTests {
 			assertThat(context).hasSingleBean(DynamoDbTemplate.class);
 			assertThat(context).hasSingleBean(TestEntityRepository.class);
 		});
+	}
+
+	@Test
+	void registersTemplateAsAdminTemplate() {
+		this.contextRunner.withUserConfiguration(TestConfiguration.class, ClientConfiguration.class).run((context) -> {
+			assertThat(context).hasSingleBean(DynamoDbTemplate.class);
+			assertThat(context).hasSingleBean(DynamoDbOperations.class);
+			assertThat(context).hasSingleBean(DynamoDbAdminOperations.class);
+			assertThat(context).getBean("dynamoDbTemplate").isInstanceOf(DynamoDbAdminTemplate.class);
+			assertThat(context.getBean(DynamoDbAdminTemplate.class).getExceptionTranslator())
+					.isSameAs(context.getBean(DynamoDbExceptionTranslator.class));
+		});
+	}
+
+	@Test
+	void backsOffAdminTemplateWhenUserDefinesTemplate() {
+		this.contextRunner.withUserConfiguration(TestConfiguration.class, ClientConfiguration.class,
+				UserTemplateConfiguration.class).run((context) -> {
+					assertThat(context).hasSingleBean(DynamoDbTemplate.class);
+					assertThat(context).getBean("dynamoDbTemplate").isNotInstanceOf(DynamoDbAdminTemplate.class);
+					assertThat(context).doesNotHaveBean(DynamoDbAdminOperations.class);
+				});
 	}
 
 	@Test
@@ -133,6 +158,16 @@ class DynamoDbRepositoriesAutoConfigurationTests {
 		@Bean
 		DynamoDbClient dynamoDbClient() {
 			return mock(DynamoDbClient.class);
+		}
+
+	}
+
+	@Configuration(proxyBeanMethods = false)
+	static class UserTemplateConfiguration {
+
+		@Bean
+		DynamoDbTemplate dynamoDbTemplate(DynamoDbClient dynamoDbClient, DynamoDbConverter dynamoDbConverter) {
+			return new DynamoDbTemplate(dynamoDbClient, dynamoDbConverter);
 		}
 
 	}

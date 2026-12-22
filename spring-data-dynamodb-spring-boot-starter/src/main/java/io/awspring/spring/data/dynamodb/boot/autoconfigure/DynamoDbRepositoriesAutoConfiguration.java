@@ -16,7 +16,10 @@
 package io.awspring.spring.data.dynamodb.boot.autoconfigure;
 
 import io.awspring.spring.data.dynamodb.config.AbstractDynamoDbConfiguration;
+import io.awspring.spring.data.dynamodb.core.DynamoDbAdminOperations;
+import io.awspring.spring.data.dynamodb.core.DynamoDbAdminTemplate;
 import io.awspring.spring.data.dynamodb.core.DynamoDbExceptionTranslator;
+import io.awspring.spring.data.dynamodb.core.DynamoDbOperations;
 import io.awspring.spring.data.dynamodb.core.DynamoDbTemplate;
 import io.awspring.spring.data.dynamodb.core.converter.DynamoDbConversions;
 import io.awspring.spring.data.dynamodb.core.converter.DynamoDbConverter;
@@ -118,12 +121,16 @@ public final class DynamoDbRepositoriesAutoConfiguration {
 			return super.dynamoDbExceptionTranslator();
 		}
 
+		/**
+		 * Registers the template as a {@link DynamoDbAdminTemplate}, so the single {@code dynamoDbTemplate} bean serves
+		 * both {@link DynamoDbTemplate} and {@link DynamoDbAdminOperations} injection points.
+		 */
 		@Override
 		@Bean
-		@ConditionalOnMissingBean
-		public DynamoDbTemplate dynamoDbTemplate(DynamoDbClient dynamoDbClient, DynamoDbConverter dynamoDbConverter,
-				DynamoDbExceptionTranslator dynamoDbExceptionTranslator) {
-			return super.dynamoDbTemplate(dynamoDbClient, dynamoDbConverter, dynamoDbExceptionTranslator);
+		@ConditionalOnMissingBean(DynamoDbOperations.class)
+		public DynamoDbAdminTemplate dynamoDbTemplate(DynamoDbClient dynamoDbClient,
+				DynamoDbConverter dynamoDbConverter, DynamoDbExceptionTranslator dynamoDbExceptionTranslator) {
+			return super.dynamoDbAdminTemplate(dynamoDbClient, dynamoDbConverter, dynamoDbExceptionTranslator);
 		}
 
 	}

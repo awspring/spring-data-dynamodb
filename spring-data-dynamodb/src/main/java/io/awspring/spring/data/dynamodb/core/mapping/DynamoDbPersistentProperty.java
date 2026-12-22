@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.data.mapping.PersistentProperty;
+import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType;
 
 /**
  * @author Matej Nedic
@@ -60,6 +61,17 @@ public interface DynamoDbPersistentProperty
 
 	@Nullable
 	ItemCollectionMember getItemCollectionMember();
+
+	/**
+	 * @return the explicitly declared physical scalar type of this key property, or {@code null} when it should be
+	 * inferred
+	 * @since 1.1.0
+	 */
+	@Nullable
+	default ScalarAttributeType getKeyScalarType() {
+		KeyScalarType annotation = findAnnotation(KeyScalarType.class);
+		return annotation != null ? annotation.value() : null;
+	}
 
 	boolean isVectorIndexed();
 
