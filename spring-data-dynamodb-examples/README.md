@@ -52,9 +52,13 @@ bash src/main/resources/create-tables.sh
 ## 3. Run the example
 
 `DynamoDbConfig` points the `DynamoDbClient` at `http://localhost:4566` in region `eu-central-1`
-with dummy `test`/`test` credentials. Run the Spring Boot entry point `DynamoDbApplication` from
-your IDE (or add the `spring-boot-maven-plugin` and use `mvn spring-boot:run`). On startup the
-`ExampleRunner` executes each demonstration in order and prints the results.
+with dummy `test`/`test` credentials. `DynamoDbApplication` is a plain `@SpringBootApplication`:
+the starter configures the mapping, template, and repositories from the application
+package, and the named queries are read from the default location
+`META-INF/dynamodb-named-queries.properties`. Run the Spring Boot
+entry point `DynamoDbApplication` from your IDE (or add the `spring-boot-maven-plugin` and use
+`mvn spring-boot:run`). On startup the `ExampleRunner` executes each demonstration in order and
+prints the results.
 
 ## Data model (single table)
 

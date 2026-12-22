@@ -16,6 +16,7 @@ For a deep dive into the project, refer to the Spring Data DynamoDB documentatio
 
 ## Features
 
+- **Spring Boot Auto-configuration**: Starter auto-configures mapping, template, and repositories around a `DynamoDbClient` bean
 - **Spring Data Repository Support**: Familiar Spring Data repository abstractions for DynamoDB
 - **Query Methods**: Derive queries from method names, or write expressions explicitly with `@Query`
 - **Secondary Index Views**: Read-only, typed views over Global and Local Secondary Indexes
@@ -36,39 +37,54 @@ the versions that are compatible with Spring Data DynamoDB.
 
 | Spring Data DynamoDB | Spring Boot | Spring Framework | Spring Data Commons | AWS Java SDK | Java |
 |----------------------|-------------|------------------|---------------------|--------------|------|
-| 1.x                  | 4.1.x       | 7.0.x            | 4.1.x               | 2.x          | 17+  |
+| 1.1.x                | 4.2.x       | 7.1.x            | 4.2.x               | 2.x          | 17+  |
+| 1.0.x                | 4.1.x       | 7.0.x            | 4.1.x               | 2.x          | 17+  |
 
 ## Getting Started
 
-Add the dependency to your project:
+For Spring Boot, add the starter:
 
 ```xml
 <dependency>
     <groupId>io.awspring.cloud</groupId>
-    <artifactId>spring-data-dynamodb</artifactId>
+    <artifactId>spring-data-dynamodb-spring-boot-starter</artifactId>
     <version>${spring-data-dynamodb.version}</version>
 </dependency>
 ```
 
-The module builds on the AWS SDK v2 `DynamoDbClient`. If you are not already managing the SDK
-version through a BOM, import it:
+The auto-configuration registers the mapping context, converter, template, and repositories
+around a `DynamoDbClient` bean. Entities and repositories are discovered from the
+application package:
 
-```xml
-<dependencyManagement>
-    <dependencies>
-        <dependency>
-            <groupId>software.amazon.awssdk</groupId>
-            <artifactId>bom</artifactId>
-            <version>${aws-java-sdk.version}</version>
-            <type>pom</type>
-            <scope>import</scope>
-        </dependency>
-    </dependencies>
-</dependencyManagement>
+```java
+@SpringBootApplication
+public class ArenaApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ArenaApplication.class, args);
+    }
+
+    @Bean
+    DynamoDbClient dynamoDbClient() {
+        return DynamoDbClient.builder()
+                .region(Region.EU_CENTRAL_1)
+                .build();
+    }
+}
 ```
 
-Extend `AbstractDynamoDbConfiguration` and enable repositories. The only required override is the
-`DynamoDbClient` bean:
+The starter brings AWS SDK v2. To manage the SDK version yourself, import the
+`software.amazon.awssdk:bom` in your `dependencyManagement`.
+
+The auto-configuration backs off when you provide your own `AbstractDynamoDbConfiguration`
+subclass or `@EnableDynamoDbRepositories`. Each infrastructure bean (`DynamoDbTemplate`,
+`DynamoDbMappingContext`, `DynamoDbConverter`, `DynamoDbConversions`,
+`DynamoDbExceptionTranslator`) can be replaced by defining a bean of the same type. Set
+`spring.data.dynamodb.repositories.enabled=false` to turn it off.
+
+Without Spring Boot, or to configure the infrastructure manually, add the
+`spring-data-dynamodb` dependency, extend `AbstractDynamoDbConfiguration`, and enable
+repositories. The only required override is the `DynamoDbClient` bean:
 
 ```java
 @Configuration

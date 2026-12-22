@@ -15,7 +15,6 @@
  */
 package io.awspring.spring.data.examples;
 
-import io.awspring.spring.data.dynamodb.repository.config.EnableDynamoDbRepositories;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -24,7 +23,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * @since 1.0.0
  */
 @SpringBootApplication
-@EnableDynamoDbRepositories(namedQueriesLocation = "classpath:dynamodb-named-queries.properties")
 public class DynamoDbApplication {
 
 	public static void main(String[] args) {

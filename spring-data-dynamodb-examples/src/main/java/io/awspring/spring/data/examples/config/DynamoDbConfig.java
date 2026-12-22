@@ -15,7 +15,6 @@
  */
 package io.awspring.spring.data.examples.config;
 
-import io.awspring.spring.data.dynamodb.config.AbstractDynamoDbConfiguration;
 import java.net.URI;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,7 +28,7 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
  * @since 1.0.0
  */
 @Configuration
-public class DynamoDbConfig extends AbstractDynamoDbConfiguration {
+public class DynamoDbConfig {
 
 	@Bean
 	public DynamoDbClient dynamoDbClient() {
