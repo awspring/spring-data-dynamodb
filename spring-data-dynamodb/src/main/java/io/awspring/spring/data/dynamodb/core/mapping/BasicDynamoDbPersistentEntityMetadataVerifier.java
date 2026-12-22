@@ -77,9 +77,55 @@ public class BasicDynamoDbPersistentEntityMetadataVerifier implements DynamoDbPe
 		}
 
 		verifyDerivedProperties(entity, exceptions);
+		verifyTableBilling(entity, exceptions);
 
 		if (!exceptions.isEmpty()) {
 			fail(entity, exceptions);
+		}
+	}
+
+	private static void verifyTableBilling(DynamoDbPersistentEntity<?> entity, List<MappingException> exceptions) {
+		Table table = entity.findAnnotation(Table.class);
+		if (table == null) {
+			return;
+		}
+		long read = table.readCapacityUnits();
+		long write = table.writeCapacityUnits();
+		if (table.billingMode() == TableBillingMode.PROVISIONED && (read < 1 || write < 1)) {
+			exceptions.add(new MappingException(String.format(
+					"%s @Table uses billingMode PROVISIONED and must declare readCapacityUnits and writeCapacityUnits "
+							+ "of at least 1; found %d and %d",
+					entity.getType().getName(), read, write)));
+		}
+		if (table.billingMode() != TableBillingMode.PROVISIONED && (read != 0 || write != 0)) {
+			exceptions.add(new MappingException(String.format(
+					"%s @Table declares readCapacityUnits/writeCapacityUnits (%d/%d) but billingMode %s; capacity "
+							+ "units are only allowed with billingMode PROVISIONED",
+					entity.getType().getName(), read, write, table.billingMode())));
+		}
+	}
+
+	private static void verifyIndexCapacity(DynamoDbPersistentEntity<?> entity, List<MappingException> exceptions) {
+		SecondaryIndex index = entity.findAnnotation(SecondaryIndex.class);
+		if (index == null) {
+			return;
+		}
+		long read = index.readCapacityUnits();
+		long write = index.writeCapacityUnits();
+		if (read == 0 && write == 0) {
+			return;
+		}
+		if (index.type() == IndexType.LOCAL) {
+			exceptions.add(new MappingException(String.format(
+					"%s is a LOCAL @SecondaryIndex view and must not declare readCapacityUnits/writeCapacityUnits; a "
+							+ "local secondary index uses the table's capacity",
+					entity.getType().getName())));
+		}
+		else if (read < 1 || write < 1) {
+			exceptions.add(new MappingException(String.format(
+					"%s @SecondaryIndex view must declare both readCapacityUnits and writeCapacityUnits of at least 1, "
+							+ "or neither to use the table's capacity; found %d and %d",
+					entity.getType().getName(), read, write)));
 		}
 	}
 
@@ -242,8 +288,49 @@ public class BasicDynamoDbPersistentEntityMetadataVerifier implements DynamoDbPe
 							+ "written attribute and views are read-only", entity.getType().getName())));
 		}
 
+		if (entity.getIndexType() == IndexType.LOCAL && (partitionOrders.size() != 1 || sortOrders.size() != 1)) {
+			exceptions.add(new MappingException(String.format(
+					"%s is a LOCAL @SecondaryIndex view and must declare exactly one @PartitionKey (the base table "
+							+ "partition key) and exactly one @SortKey; found %d partition and %d sort key attributes",
+					entity.getType().getName(), partitionOrders.size(), sortOrders.size())));
+		}
+
+		verifyProjection(entity, exceptions);
+		verifyIndexCapacity(entity, exceptions);
+
 		if (!exceptions.isEmpty()) {
 			fail(entity, exceptions);
+		}
+	}
+
+	private static void verifyProjection(DynamoDbPersistentEntity<?> entity, List<MappingException> exceptions) {
+		IndexProjection projection = entity.getIndexProjection();
+		List<String> nonKeyAttributes = entity.getIndexNonKeyAttributes();
+
+		if (projection == IndexProjection.INCLUDE && nonKeyAttributes.isEmpty()) {
+			exceptions.add(new MappingException(String.format(
+					"%s @SecondaryIndex view uses projection INCLUDE and must list at least one nonKeyAttributes entry",
+					entity.getType().getName())));
+		}
+		if (projection != IndexProjection.INCLUDE && !nonKeyAttributes.isEmpty()) {
+			exceptions.add(new MappingException(String.format(
+					"%s @SecondaryIndex view declares nonKeyAttributes %s but uses projection %s; nonKeyAttributes "
+							+ "are only allowed with projection INCLUDE",
+					entity.getType().getName(), nonKeyAttributes, projection)));
+		}
+
+		Set<String> seen = new LinkedHashSet<>();
+		for (String attribute : nonKeyAttributes) {
+			if (!StringUtils.hasText(attribute)) {
+				exceptions.add(new MappingException(
+						String.format("%s @SecondaryIndex view declares a blank nonKeyAttributes entry",
+								entity.getType().getName())));
+			}
+			else if (!seen.add(attribute)) {
+				exceptions.add(new MappingException(
+						String.format("%s @SecondaryIndex view declares nonKeyAttributes entry '%s' more than once",
+								entity.getType().getName(), attribute)));
+			}
 		}
 	}
 

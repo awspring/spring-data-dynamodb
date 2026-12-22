@@ -16,6 +16,7 @@
 package io.awspring.spring.data.dynamodb.config;
 
 import io.awspring.spring.data.dynamodb.core.DefaultDynamoDbExceptionTranslator;
+import io.awspring.spring.data.dynamodb.core.DynamoDbAdminTemplate;
 import io.awspring.spring.data.dynamodb.core.DynamoDbExceptionTranslator;
 import io.awspring.spring.data.dynamodb.core.DynamoDbTemplate;
 import io.awspring.spring.data.dynamodb.core.converter.DynamoDbConversions;
@@ -73,6 +74,22 @@ public abstract class AbstractDynamoDbConfiguration implements BeanClassLoaderAw
 	public DynamoDbTemplate dynamoDbTemplate(DynamoDbClient dynamoDbClient, DynamoDbConverter dynamoDbConverter,
 			DynamoDbExceptionTranslator dynamoDbExceptionTranslator) {
 		DynamoDbTemplate template = new DynamoDbTemplate(dynamoDbClient, dynamoDbConverter);
+		template.setExceptionTranslator(dynamoDbExceptionTranslator);
+		return template;
+	}
+
+	/**
+	 * Creates a {@link DynamoDbAdminTemplate} configured like {@link #dynamoDbTemplate}. This method is not a
+	 * {@link Bean @Bean}: registering it next to {@code dynamoDbTemplate} would make {@link DynamoDbTemplate} injection
+	 * ambiguous. Return it from an overridden {@code dynamoDbTemplate} bean method instead.
+	 * @param dynamoDbClient AWS SDK client
+	 * @param dynamoDbConverter entity converter
+	 * @param dynamoDbExceptionTranslator exception translator
+	 * @return the configured DynamoDB admin template
+	 */
+	protected DynamoDbAdminTemplate dynamoDbAdminTemplate(DynamoDbClient dynamoDbClient,
+			DynamoDbConverter dynamoDbConverter, DynamoDbExceptionTranslator dynamoDbExceptionTranslator) {
+		DynamoDbAdminTemplate template = new DynamoDbAdminTemplate(dynamoDbClient, dynamoDbConverter);
 		template.setExceptionTranslator(dynamoDbExceptionTranslator);
 		return template;
 	}

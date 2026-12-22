@@ -26,6 +26,7 @@ import io.awspring.spring.data.dynamodb.config.AbstractDynamoDbConfiguration;
 import io.awspring.spring.data.dynamodb.core.DynamoDbOperations;
 import io.awspring.spring.data.dynamodb.core.mapping.Column;
 import io.awspring.spring.data.dynamodb.core.mapping.Embedded;
+import io.awspring.spring.data.dynamodb.core.mapping.IndexType;
 import io.awspring.spring.data.dynamodb.core.mapping.PartitionKey;
 import io.awspring.spring.data.dynamodb.core.mapping.SecondaryIndex;
 import io.awspring.spring.data.dynamodb.core.mapping.SortKey;
@@ -246,7 +247,7 @@ public class SecondaryIndexViewIntegrationTest extends FlociTestContainer {
 		List<PlayerInTournamentView> findByPlayerName(@Param("name") String name);
 	}
 
-	@SecondaryIndex(name = REGION_LSI, tableName = TABLE_NAME)
+	@SecondaryIndex(name = REGION_LSI, tableName = TABLE_NAME, type = IndexType.LOCAL)
 	public static class MatchByRegion {
 		@PartitionKey
 		@Column("pk")
@@ -266,6 +267,10 @@ public class SecondaryIndexViewIntegrationTest extends FlociTestContainer {
 
 	public interface MatchByRegionRepository extends SecondaryIndexRepository<MatchByRegion> {
 		List<MatchByRegion> findByPkAndRegion(String pk, String region);
+
+		@Query(keyConditionExpression = "#pk = :pk AND #region = :region", indexName = REGION_LSI, consistentRead = true, names = {
+				@ExpressionName(name = "#pk", value = "pk"), @ExpressionName(name = "#region", value = "region") })
+		List<MatchByRegion> findConsistently(@Param("pk") String pk, @Param("region") String region);
 	}
 
 	@SecondaryIndex(name = ROUND_INDEX, tableName = TABLE_NAME)
@@ -511,6 +516,17 @@ public class SecondaryIndexViewIntegrationTest extends FlociTestContainer {
 	@Nested
 	@DisplayName("LSI view")
 	class LsiView {
+
+		@Test
+		@DisplayName("LSI queries support strongly consistent reads")
+		void consistentRead_lsi_returnsByRegion() {
+			seedArena();
+
+			List<MatchByRegion> result = byRegionRepository.findConsistently(TOURNAMENT_PK, MATCH_REGION);
+
+			assertEquals(2, result.size());
+			assertEquals(MATCH_REGION, result.get(0).getRegion());
+		}
 
 		@Test
 		@DisplayName("typed view over LSI shares the base partition key and queries its own sort attribute")

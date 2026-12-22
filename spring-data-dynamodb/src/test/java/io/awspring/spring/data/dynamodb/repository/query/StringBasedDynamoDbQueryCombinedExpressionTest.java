@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.awspring.spring.data.dynamodb.core.converter.MappingDynamoDbConverter;
 import io.awspring.spring.data.dynamodb.core.mapping.DynamoDbMappingContext;
 import io.awspring.spring.data.dynamodb.core.mapping.PartitionKey;
+import io.awspring.spring.data.dynamodb.core.mapping.SecondaryIndex;
 import io.awspring.spring.data.dynamodb.core.mapping.SortKey;
 import io.awspring.spring.data.dynamodb.core.mapping.Table;
 import io.awspring.spring.data.dynamodb.repository.AllowScan;
@@ -66,6 +67,12 @@ class StringBasedDynamoDbQueryCombinedExpressionTest {
 		String region;
 		String round;
 		String winner;
+	}
+
+	@SecondaryIndex(name = INDEX_GSI1, tableName = TABLE_NAME)
+	static class Gsi1View {
+		@PartitionKey
+		String pk;
 	}
 
 	interface MatchRepository extends Repository<Match, String> {
@@ -136,6 +143,7 @@ class StringBasedDynamoDbQueryCombinedExpressionTest {
 		ProjectionFactory projectionFactory = new SpelAwareProxyProjectionFactory();
 		DynamoDbMappingContext mappingContext = new DynamoDbMappingContext();
 		mappingContext.getRequiredPersistentEntity(Match.class);
+		mappingContext.getRequiredPersistentEntity(Gsi1View.class);
 		DynamoDbQueryMethod queryMethod = new DynamoDbQueryMethod(method, metadata, projectionFactory, mappingContext);
 		return new StringBasedDynamoDbQuery(queryMethod, operations, ValueExpressionDelegate.create());
 	}

@@ -17,6 +17,8 @@ package io.awspring.spring.data.dynamodb.repository.query;
 
 import io.awspring.spring.data.dynamodb.core.mapping.DynamoDbPersistentEntity;
 import io.awspring.spring.data.dynamodb.core.mapping.DynamoDbPersistentProperty;
+import io.awspring.spring.data.dynamodb.core.mapping.IndexType;
+import io.awspring.spring.data.dynamodb.core.mapping.SecondaryIndexResolver;
 import io.awspring.spring.data.dynamodb.repository.AllowScan;
 import io.awspring.spring.data.dynamodb.repository.DynamoDbRepository;
 import io.awspring.spring.data.dynamodb.repository.ItemCollectionRepository;
@@ -133,9 +135,9 @@ public class DynamoDbQueryMethod extends QueryMethod {
 		}
 
 		if (query != null && query.consistentRead()) {
+			DynamoDbPersistentEntity<?> entity = this.mappingContext.getRequiredPersistentEntity(getDomainClass());
 			String indexName = query.indexName();
 			if (!StringUtils.hasText(indexName)) {
-				DynamoDbPersistentEntity<?> entity = this.mappingContext.getRequiredPersistentEntity(getDomainClass());
 				if (itemCollectionRepository) {
 					indexName = entity.getItemCollectionIndexName();
 				}
@@ -144,10 +146,15 @@ public class DynamoDbQueryMethod extends QueryMethod {
 				}
 			}
 			if (StringUtils.hasText(indexName)) {
-				throw new InvalidDataAccessApiUsageException(
-						"@Query cannot combine consistentRead=true with indexName='" + indexName
-								+ "': DynamoDB global secondary indexes support only eventually consistent reads. Method: "
-								+ method);
+				boolean global = SecondaryIndexResolver
+						.find(this.mappingContext, entity, entity.getTableName(), indexName)
+						.map(DynamoDbPersistentEntity::getIndexType).filter(IndexType.GLOBAL::equals).isPresent();
+				if (global) {
+					throw new InvalidDataAccessApiUsageException(
+							"@Query cannot combine consistentRead=true with indexName='" + indexName
+									+ "': DynamoDB global secondary indexes support only eventually consistent reads. Method: "
+									+ method);
+				}
 			}
 		}
 

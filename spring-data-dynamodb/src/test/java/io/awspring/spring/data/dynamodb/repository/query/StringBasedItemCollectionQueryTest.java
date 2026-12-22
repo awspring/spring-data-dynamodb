@@ -16,6 +16,7 @@
 package io.awspring.spring.data.dynamodb.repository.query;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -30,9 +31,11 @@ import io.awspring.spring.data.dynamodb.core.DynamoDbOperations;
 import io.awspring.spring.data.dynamodb.core.EntityQueryResult;
 import io.awspring.spring.data.dynamodb.core.converter.MappingDynamoDbConverter;
 import io.awspring.spring.data.dynamodb.core.mapping.DynamoDbMappingContext;
+import io.awspring.spring.data.dynamodb.core.mapping.IndexType;
 import io.awspring.spring.data.dynamodb.core.mapping.ItemCollectionMember;
 import io.awspring.spring.data.dynamodb.core.mapping.ItemCollectionView;
 import io.awspring.spring.data.dynamodb.core.mapping.PartitionKey;
+import io.awspring.spring.data.dynamodb.core.mapping.SecondaryIndex;
 import io.awspring.spring.data.dynamodb.core.mapping.SortKey;
 import io.awspring.spring.data.dynamodb.core.mapping.Table;
 import io.awspring.spring.data.dynamodb.repository.DynamoDbRepositoryFactory;
@@ -103,6 +106,32 @@ class StringBasedItemCollectionQueryTest {
 		Optional<GsiOrderItemCollection> load(@Param("pk") String pk);
 	}
 
+	@SecondaryIndex(name = "GSI1", tableName = TABLE_NAME)
+	static class Gsi1View {
+		@PartitionKey
+		String gsi1pk;
+	}
+
+	@SecondaryIndex(name = "LSI1", tableName = TABLE_NAME, type = IndexType.LOCAL)
+	static class Local1View {
+		@PartitionKey
+		String pk;
+		@SortKey
+		String localSk;
+	}
+
+	@ItemCollectionView(tableName = TABLE_NAME, indexName = "LSI1", partitionKey = "pk", sortKey = "localSk")
+	static class LocalOrderItemCollection {
+		@ItemCollectionMember(regex = "ORDER#[^#]+")
+		OrderRow order;
+	}
+
+	interface ConsistentLsiItemCollectionRepository extends ItemCollectionRepository<LocalOrderItemCollection> {
+
+		@Query(keyConditionExpression = "#pk = :pk", consistentRead = true, names = @ExpressionName(name = "#pk", value = "pk"))
+		Optional<LocalOrderItemCollection> load(@Param("pk") String pk);
+	}
+
 	interface PartiQlItemCollectionRepository extends ItemCollectionRepository<OrderItemCollection> {
 
 		@Query(partiQl = "SELECT * FROM commerce WHERE pk = ?")
@@ -151,6 +180,8 @@ class StringBasedItemCollectionQueryTest {
 	@SuppressWarnings("unchecked")
 	void setUp() {
 		DynamoDbMappingContext mappingContext = new DynamoDbMappingContext();
+		mappingContext.getRequiredPersistentEntity(Gsi1View.class);
+		mappingContext.getRequiredPersistentEntity(Local1View.class);
 		MappingDynamoDbConverter converter = new MappingDynamoDbConverter(mappingContext);
 		converter.afterPropertiesSet();
 
@@ -312,6 +343,12 @@ class StringBasedItemCollectionQueryTest {
 					() -> factory.getRepository(ConsistentGsiItemCollectionRepository.class));
 
 			assertTrue(exception.getMessage().contains("eventually consistent"));
+		}
+
+		@Test
+		@DisplayName("entity-level LSI accepts consistentRead at bootstrap")
+		void entityLevelLsiConsistentReadIsAccepted() {
+			assertDoesNotThrow(() -> factory.getRepository(ConsistentLsiItemCollectionRepository.class));
 		}
 
 		@Test
