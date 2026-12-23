@@ -12,11 +12,23 @@ For a deep dive into the project, refer to the Spring Data DynamoDB documentatio
 
 | Version                    | Reference Docs                                       | API Docs                                                                                      |
 |----------------------------|------------------------------------------------------|-----------------------------------------------------------------------------------------------|
+| Spring Data DynamoDB 1.1.0 | [Reference Docs](https://docs.awspring.io/spring-data-dynamodb/docs/1.1.0/reference/html/reference.html) | [API Docs](https://docs.awspring.io/spring-data-dynamodb/docs/1.1.0/apidocs/index.html) |
 | Spring Data DynamoDB 1.0.0 | [Reference Docs](https://docs.awspring.io/spring-data-dynamodb/docs/1.0.0/reference/html/reference.html) | [API Docs](https://docs.awspring.io/spring-data-dynamodb/docs/1.0.0/apidocs/index.html) |
+
+## What's New in 1.1
+
+- **Spring Data 4.2.x baseline**: Built on Spring Data Commons 4.2.x, Spring Framework 7.1.x and Spring Boot 4.2.x
+- **Spring Boot starter**: `spring-data-dynamodb-spring-boot-starter` auto-configures the mapping context, converter, template, and repositories around a `DynamoDbClient` bean
+- **Table management**: `DynamoDbAdminTemplate` / `DynamoDbAdminOperations` create, delete, and describe tables derived from the entity mapping, including the secondary indexes declared by `@SecondaryIndex` views
+- **Index metadata on `@SecondaryIndex`**: `type` (global or local), `projection` (`ALL`, `KEYS_ONLY`, `INCLUDE` with `nonKeyAttributes`), and per-index provisioned capacity
+- **Billing on `@Table`**: `billingMode`, `readCapacityUnits` and `writeCapacityUnits` declare on-demand or provisioned capacity
+- **`@KeyScalarType`**: declares the physical `S`/`N`/`B` type of a key written through a custom converter
+- **Projection-aware index reads**: queries through a view whose index does not project all attributes request `ALL_PROJECTED_ATTRIBUTES`, and `consistentRead = true` is now allowed on local secondary indexes
 
 ## Features
 
 - **Spring Boot Auto-configuration**: Starter auto-configures mapping, template, and repositories around a `DynamoDbClient` bean
+- **Table Management**: Create and delete tables, with their GSIs and LSIs, from the mapping through `DynamoDbAdminOperations`
 - **Spring Data Repository Support**: Familiar Spring Data repository abstractions for DynamoDB
 - **Query Methods**: Derive queries from method names, or write expressions explicitly with `@Query`
 - **Secondary Index Views**: Read-only, typed views over Global and Local Secondary Indexes
@@ -33,7 +45,8 @@ For a deep dive into the project, refer to the Spring Data DynamoDB documentatio
 ## Compatibility with Spring Project Versions
 
 This project has dependency and transitive dependencies on Spring Projects. The table below outlines
-the versions that are compatible with Spring Data DynamoDB.
+the versions that are compatible with Spring Data DynamoDB. Version 1.1.x is compatible with the
+Spring Data 4.2.x line; use 1.0.x with Spring Data 4.1.x.
 
 | Spring Data DynamoDB | Spring Boot | Spring Framework | Spring Data Commons | AWS Java SDK | Java |
 |----------------------|-------------|------------------|---------------------|--------------|------|
@@ -133,8 +146,9 @@ public interface TournamentRepository extends DynamoDbRepository<Tournament, Str
 }
 ```
 
-> **Note**: this module maps entities, it does **not** create tables. Create the table and its
-> indexes through your infrastructure of choice (CDK, Terraform, CloudFormation).
+> **Note**: nothing creates tables automatically. In production, create the table and its indexes
+> through your infrastructure of choice (CDK, Terraform, CloudFormation). For tests and local setup,
+> `DynamoDbAdminOperations` can create them from the mapping (see [Table Management](#table-management)).
 
 ## Advanced Features
 
@@ -157,6 +171,18 @@ public class PlayerMatchesView {
 
 `tableName` is optional when every registered `@Table` entity resolves to the same physical table.
 A class is either a base-table entity or an index view — never both.
+
+Since 1.1, the view can also describe the index itself. `type` selects a global (default) or local
+index, and `projection` declares which attributes the index holds:
+
+```java
+@SecondaryIndex(name = "LSI1", tableName = "tournament_arena", type = IndexType.LOCAL,
+        projection = IndexProjection.INCLUDE, nonKeyAttributes = { "region" })
+public class MatchesByRegionView { ... }
+```
+
+Queries through a view whose projection is not `ALL` request only the projected attributes, and
+strongly consistent reads are allowed on local indexes. Table creation uses the same metadata.
 
 ### Sort Key Templates
 
@@ -326,6 +352,42 @@ operations.saveAll(List.of(m1, m2, m3));   // BatchWriteItem, chunked at 25
 operations.update(match);                  // UpdateItem from the entity's current state
 operations.delete(match);
 ```
+
+### Table Management
+
+`DynamoDbAdminTemplate` extends `DynamoDbTemplate` and implements `DynamoDbAdminOperations`, which
+derives `CreateTable` requests from the mapping. With the Spring Boot starter the auto-configured
+template is a `DynamoDbAdminTemplate`, so inject `DynamoDbAdminOperations` directly:
+
+```java
+admin.createTable(true, ArenaItem.class);     // ifNotExists: no-op when the table exists
+admin.tableExists("tournament_arena");         // true
+admin.getTableMetadata("tournament_arena");    // Optional<TableDescription>
+admin.deleteTable(true, "tournament_arena");   // ifExists: no-op when the table is missing
+```
+
+The table key comes from the entity's `@PartitionKey`/`@SortKey` (or a `@SortKeyTemplate`), and
+every `@SecondaryIndex` view mapped to the same table becomes a GSI or LSI with its declared
+projection. Billing defaults to on-demand; declare provisioned capacity on `@Table`:
+
+```java
+@Table(tableName = "tournament_arena", billingMode = TableBillingMode.PROVISIONED,
+        readCapacityUnits = 5, writeCapacityUnits = 5)
+public class ArenaItem { ... }
+```
+
+Use the customizer overload for settings the mapping cannot express, such as streams, tags, or
+vector indexes:
+
+```java
+admin.createTable(true, ArenaItem.class, request -> request
+        .streamSpecification(s -> s.streamEnabled(true).streamViewType(StreamViewType.NEW_AND_OLD_IMAGES)));
+```
+
+`createTable` and `deleteTable` wait until the table is `ACTIVE` or gone, so the table is usable
+when the call returns. Without the starter, build the template yourself, for example through
+`AbstractDynamoDbConfiguration#dynamoDbAdminTemplate(...)` returned from an overridden
+`dynamoDbTemplate` bean.
 
 ## Building from Source
 
